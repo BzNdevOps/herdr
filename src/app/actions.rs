@@ -2176,7 +2176,16 @@ impl AppState {
             .find('\n')
             .map_or(visible_text.len(), |idx| logical_cell.byte_index + idx);
         let line = visible_text.get(line_start..line_end)?;
-        url_at_column(line, logical_cell.logical_col).map(str::to_owned)
+        if let Some(url) = url_at_column(line, logical_cell.logical_col) {
+            return Some(url.to_owned());
+        }
+
+        let cwd = self.workspaces.get(ws_idx).and_then(|workspace| {
+            workspace
+                .active_tab()?
+                .follow_cwd_for_pane(pane_id, &self.terminals, terminal_runtimes)
+        });
+        markdown_file_url_at_column(line, logical_cell.logical_col, cwd.as_deref())
     }
 
     pub fn copy_selection(&mut self, terminal_runtimes: &crate::terminal::TerminalRuntimeRegistry) {
@@ -2267,6 +2276,35 @@ pub(crate) fn url_at_column(row: &str, col: u16) -> Option<&str> {
     let start_byte = byte_index_for_cell(row, span.start);
     let end_byte = byte_index_after_cell(row, span.end);
     safe_web_url(row.get(start_byte..end_byte)?)
+}
+
+fn markdown_file_url_at_column(
+    row: &str,
+    col: u16,
+    cwd: Option<&std::path::Path>,
+) -> Option<String> {
+    let cells = text_cells(row);
+    let clicked_idx = cell_index_at_column(&cells, col)?;
+    let span = quoted_path_span_at_column(&cells, clicked_idx)
+        .or_else(|| token_span_at_column(&cells, clicked_idx))?;
+    let start_byte = byte_index_for_cell(row, span.start);
+    let end_byte = byte_index_after_cell(row, span.end);
+    let visible_path = row.get(start_byte..end_byte)?;
+    let path = std::path::Path::new(visible_path);
+    let extension = path.extension()?.to_str()?;
+    if !extension.eq_ignore_ascii_case("md") && !extension.eq_ignore_ascii_case("markdown") {
+        return None;
+    }
+
+    let resolved = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        cwd?.join(path)
+    };
+    let canonical = resolved.canonicalize().ok()?;
+    canonical
+        .is_file()
+        .then(|| format!("file://{}", canonical.display()))
 }
 
 fn url_spans(cells: &[TextCell]) -> Vec<CellSpan> {
@@ -3513,6 +3551,38 @@ mod tests {
             None
         );
         assert_eq!(selected_url("open file:///tmp/report", "file"), None);
+    }
+
+    #[test]
+    fn markdown_file_at_column_resolves_visible_project_path() {
+        let root = std::env::temp_dir().join(format!(
+            "herdr-markdown-link-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let docs = root.join("docs");
+        let plan = docs.join("PLAN.md");
+        std::fs::create_dir_all(&docs).unwrap();
+        std::fs::write(&plan, "# Plan\n").unwrap();
+
+        let row = "Plan saved in `docs/PLAN.md`.";
+        assert_eq!(
+            markdown_file_url_at_column(row, col_of(row, "PLAN"), Some(&root)).as_deref(),
+            Some(format!("file://{}", plan.canonicalize().unwrap().display()).as_str())
+        );
+        assert_eq!(
+            markdown_file_url_at_column(row, col_of(row, "saved"), Some(&root)),
+            None
+        );
+        assert_eq!(
+            markdown_file_url_at_column("docs/MISSING.md", 6, Some(&root)),
+            None
+        );
+
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
