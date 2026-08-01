@@ -1092,6 +1092,10 @@ impl AppState {
                         .and_then(|pane| self.terminals.get(&pane.attached_terminal_id))
                         .and_then(|terminal| terminal.manual_label.as_ref())
                         .is_some();
+                    let viewport_row = mouse.row.saturating_sub(info.inner_rect.y);
+                    let col = mouse.column.saturating_sub(info.inner_rect.x);
+                    let clicked_url =
+                        self.url_at_pane_cell(terminal_runtimes, info.id, viewport_row, col);
                     self.context_menu = Some(ContextMenuState {
                         kind: ContextMenuKind::Pane {
                             ws_idx,
@@ -1099,6 +1103,7 @@ impl AppState {
                             pane_id: info.id,
                             source_pane_id,
                             has_manual_label,
+                            clicked_url,
                         },
                         x: mouse.column,
                         y: mouse.row,
@@ -2846,6 +2851,7 @@ mod tests {
                 pane_id,
                 source_pane_id: None,
                 has_manual_label: false,
+                clicked_url: None,
             },
             x: 2,
             y: 2,

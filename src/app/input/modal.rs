@@ -1201,6 +1201,17 @@ impl App {
             }
             (
                 ContextMenuKind::Pane {
+                    pane_id,
+                    clicked_url: Some(url),
+                    ..
+                },
+                Some("Open link"),
+            ) => {
+                self.state.mode = Mode::Terminal;
+                self.open_pane_url(&url, pane_id);
+            }
+            (
+                ContextMenuKind::Pane {
                     ws_idx, pane_id, ..
                 },
                 Some("Clear pane name"),
@@ -2006,6 +2017,7 @@ mod tests {
                 pane_id,
                 source_pane_id: None,
                 has_manual_label: false,
+                clicked_url: None,
             },
             x: 0,
             y: 0,
@@ -2071,6 +2083,7 @@ mod tests {
                 pane_id,
                 source_pane_id: None,
                 has_manual_label: false,
+                clicked_url: None,
             },
             x: 0,
             y: 0,

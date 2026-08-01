@@ -6,6 +6,7 @@ use tracing::warn;
 
 use crate::app::PaneClickState;
 use crate::input::TerminalKey;
+use crate::layout::PaneId;
 #[cfg(test)]
 use ratatui::layout::Direction;
 
@@ -480,17 +481,28 @@ impl App {
         };
 
         self.last_pane_click = None;
-        match self.invoke_plugin_link_handler_for_url(&url, info.id) {
-            Ok(true) => return true,
+        self.open_pane_url(&url, info.id);
+        true
+    }
+
+    pub(crate) fn open_pane_url(&mut self, url: &str, pane_id: PaneId) {
+        match self.invoke_plugin_link_handler_for_url(url, pane_id) {
+            Ok(true) => return,
             Ok(false) => {}
             Err(err) => {
-                tracing::warn!(err = %err, url = %url, "failed to invoke plugin link handler");
+                tracing::warn!(err = %err, url, "failed to invoke plugin link handler");
             }
         }
-        if let Err(err) = crate::platform::open_url(&url) {
-            tracing::warn!(err = %err, url = %url, "failed to open pane URL");
+        let Some(url) = crate::app::actions::safe_web_url(url) else {
+            tracing::warn!(
+                url,
+                "pane URL has no plugin handler and cannot be opened externally"
+            );
+            return;
+        };
+        if let Err(err) = crate::platform::open_url(url) {
+            tracing::warn!(err = %err, url, "failed to open pane URL");
         }
-        true
     }
 
     fn handle_pane_double_click(&mut self, mouse: MouseEvent) -> bool {

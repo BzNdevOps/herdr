@@ -2156,7 +2156,7 @@ impl AppState {
             .into_iter()
             .find(|((x, y), _, _)| *x == screen_col && *y == screen_row)
         {
-            return safe_web_url(&uri).map(str::to_owned);
+            return safe_link_handler_url(&uri).map(str::to_owned);
         }
 
         let metrics = self.pane_scroll_metrics(terminal_runtimes, pane_id);
@@ -2209,6 +2209,10 @@ impl AppState {
 
 pub(crate) fn safe_web_url(url: &str) -> Option<&str> {
     (url.starts_with("http://") || url.starts_with("https://")).then_some(url)
+}
+
+fn safe_link_handler_url(url: &str) -> Option<&str> {
+    (safe_web_url(url).is_some() || url.starts_with("file://")).then_some(url)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1214,6 +1214,7 @@ pub enum ContextMenuKind {
         pane_id: PaneId,
         source_pane_id: Option<PaneId>,
         has_manual_label: bool,
+        clicked_url: Option<String>,
     },
 }
 
@@ -1264,6 +1265,63 @@ impl ContextMenuState {
             ],
             ContextMenuKind::Tab { .. } => &["New tab", "Rename", "Close"],
             ContextMenuKind::Pane {
+                clicked_url: Some(_),
+                has_manual_label: true,
+                source_pane_id: Some(_),
+                ..
+            } => &[
+                "Open link",
+                "Rename pane",
+                "Clear pane name",
+                "Swap with focused pane",
+                "Split right",
+                "Split down",
+                "Zoom",
+                "Close pane",
+            ],
+            ContextMenuKind::Pane {
+                clicked_url: Some(_),
+                has_manual_label: false,
+                source_pane_id: Some(_),
+                ..
+            } => &[
+                "Open link",
+                "Rename pane",
+                "Swap with focused pane",
+                "Split right",
+                "Split down",
+                "Zoom",
+                "Close pane",
+            ],
+            ContextMenuKind::Pane {
+                clicked_url: Some(_),
+                has_manual_label: true,
+                source_pane_id: None,
+                ..
+            } => &[
+                "Open link",
+                "Rename pane",
+                "Clear pane name",
+                "Split right",
+                "Split down",
+                "Zoom",
+                "Close pane",
+            ],
+            ContextMenuKind::Pane {
+                clicked_url: Some(_),
+                has_manual_label: false,
+                source_pane_id: None,
+                ..
+            } => &[
+                "Open link",
+                "Rename pane",
+                "Split right",
+                "Split down",
+                "Zoom",
+                "Close pane",
+            ],
+            ContextMenuKind::Pane {
+                clicked_url: None,
                 has_manual_label: true,
                 source_pane_id: Some(_),
                 ..
@@ -1277,6 +1335,7 @@ impl ContextMenuState {
                 "Close pane",
             ],
             ContextMenuKind::Pane {
+                clicked_url: None,
                 has_manual_label: false,
                 source_pane_id: Some(_),
                 ..
@@ -1289,6 +1348,7 @@ impl ContextMenuState {
                 "Close pane",
             ],
             ContextMenuKind::Pane {
+                clicked_url: None,
                 has_manual_label: true,
                 source_pane_id: None,
                 ..
@@ -1301,6 +1361,7 @@ impl ContextMenuState {
                 "Close pane",
             ],
             ContextMenuKind::Pane {
+                clicked_url: None,
                 has_manual_label: false,
                 source_pane_id: None,
                 ..

@@ -387,13 +387,22 @@ mod tests {
                 }],
                 events: Vec::new(),
                 panes: Vec::new(),
-                link_handlers: vec![crate::api::schema::PluginManifestLinkHandler {
-                    id: "github-issue".into(),
-                    title: "Open GitHub issue".into(),
-                    pattern: "^https://github\\.com/[^/]+/[^/]+/(issues|pull)/[0-9]+$".into(),
-                    action: "open".into(),
-                    platforms: None,
-                }],
+                link_handlers: vec![
+                    crate::api::schema::PluginManifestLinkHandler {
+                        id: "github-issue".into(),
+                        title: "Open GitHub issue".into(),
+                        pattern: "^https://github\\.com/[^/]+/[^/]+/(issues|pull)/[0-9]+$".into(),
+                        action: "open".into(),
+                        platforms: None,
+                    },
+                    crate::api::schema::PluginManifestLinkHandler {
+                        id: "markdown-file".into(),
+                        title: "Open Markdown file".into(),
+                        pattern: "^file:///.*\\.(?i:md|markdown)$".into(),
+                        action: "open".into(),
+                        platforms: None,
+                    },
+                ],
                 source: crate::api::schema::PluginSourceInfo::default(),
                 warnings: Vec::new(),
             },
@@ -758,6 +767,55 @@ mod tests {
         assert!(super_app.state.plugin_command_logs.is_empty());
     }
 
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn right_click_url_offers_open_link_and_invokes_plugin_handler() {
+        let uri = "file:///tmp/README.md";
+        let screen = format!("see \x1b]8;;{uri}\x1b\\README.md\x1b]8;;\x1b\\");
+        let col = 6;
+        let (mut app, info) = app_with_screen_bytes(screen.as_bytes());
+        install_test_link_handler(&mut app);
+
+        app.handle_mouse(mouse(
+            MouseEventKind::Down(MouseButton::Right),
+            info.inner_rect.x + col,
+            info.inner_rect.y,
+        ));
+
+        let menu = app.state.context_menu.take().expect("pane context menu");
+        assert_eq!(menu.items().first(), Some(&"Open link"));
+        let open_idx = menu
+            .items()
+            .iter()
+            .position(|item| *item == "Open link")
+            .expect("open link menu item");
+        app.apply_context_menu_action_via_api(menu, open_idx);
+
+        let log = app
+            .state
+            .plugin_command_logs
+            .last()
+            .expect("open link should start plugin link handler");
+        assert_eq!(log.plugin_id, "example.links");
+        assert_eq!(log.action_id.as_deref(), Some("open"));
+        assert_eq!(app.state.mode, Mode::Terminal);
+    }
+
+    #[tokio::test]
+    async fn right_click_outside_url_does_not_offer_open_link() {
+        let line = "plain text before https://example.com";
+        let (mut app, info) = app_with_screen_bytes(line.as_bytes());
+
+        app.handle_mouse(mouse(
+            MouseEventKind::Down(MouseButton::Right),
+            info.inner_rect.x + 2,
+            info.inner_rect.y,
+        ));
+
+        let menu = app.state.context_menu.as_ref().expect("pane context menu");
+        assert!(!menu.items().contains(&"Open link"));
+    }
+
     #[tokio::test]
     async fn pane_cell_url_resolver_finds_visible_url() {
         let line = "see https://example.com/pr/307.";
@@ -916,6 +974,21 @@ mod tests {
                 .url_at_pane_cell(&app.terminal_runtimes, pane_id, 0, 1)
                 .as_deref(),
             Some("https://example.com/hidden-target")
+        );
+    }
+
+    #[tokio::test]
+    async fn pane_cell_url_resolver_accepts_osc8_markdown_file_uri() {
+        let uri = "file:///tmp/README.md";
+        let (app, _info) =
+            app_with_screen_bytes(format!("\x1b]8;;{uri}\x1b\\README.md\x1b]8;;\x1b\\").as_bytes());
+        let pane_id = app.state.workspaces[0].tabs[0].root_pane;
+
+        assert_eq!(
+            app.state
+                .url_at_pane_cell(&app.terminal_runtimes, pane_id, 0, 2)
+                .as_deref(),
+            Some(uri)
         );
     }
 
